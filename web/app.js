@@ -431,8 +431,7 @@ function getDeadlinePill(dateStr) {
 }
 
 function getPrimaryBook() {
-  return state.books.find((b) => b.workflowStatus === 'READING' && b.isPrimaryRead)
-    || state.books.find((b) => b.workflowStatus === 'READING');
+  return state.books.find((b) => b.workflowStatus === 'READING' && b.isPrimaryRead) || null;
 }
 
 function getQueueCounts() {
@@ -458,7 +457,10 @@ function renderDashboard() {
       <div class="card">
         <div class="row-between" style="margin-bottom:8px">
           <span class="pill pill-primary">✨ Nu aan het lezen • Primair focusboek</span>
-          <strong id="hero-pct-label" style="font-size:1.25rem;color:var(--primary)">${pct}%</strong>
+          <div style="display:flex;align-items:center;gap:10px">
+            <button class="icon-btn" style="padding:4px 10px;font-size:0.76rem" onclick="openPrimaryBookPickerSheet()" title="Kies een ander primair focusboek uit je Bibliotheek">⇄ Wissel boek</button>
+            <strong id="hero-pct-label" style="font-size:1.25rem;color:var(--primary)">${pct}%</strong>
+          </div>
         </div>
         ${primary.isConfidential ? `<div style="margin-bottom:8px"><span class="pill pill-nda">🔒 Vertrouwelijk Proeflees-manuscript</span></div>` : ''}
 
@@ -502,8 +504,11 @@ function renderDashboard() {
   })() : `
     <div class="card" style="text-align:center;padding:32px">
       <h3 class="serif" style="margin-bottom:8px">Geen primair focusboek geselecteerd</h3>
-      <p class="muted" style="margin-bottom:16px">Kies een boek uit je Bibliotheek of voeg een nieuw recensie-exemplaar toe.</p>
-      <button class="btn btn-primary" onclick="openAddMethodSheet()">+ Boek toevoegen</button>
+      <p class="muted" style="margin-bottom:18px">Selecteer een aanwezig boek uit je Bibliotheek (TBR / Aan het lezen) of voeg een nieuw boek toe.</p>
+      <div class="btn-row" style="justify-content:center">
+        <button class="btn btn-primary" onclick="openPrimaryBookPickerSheet()">📚 Kies uit Bibliotheek</button>
+        <button class="btn btn-tonal" onclick="openAddMethodSheet()">＋ Nieuw boek toevoegen</button>
+      </div>
     </div>
   `;
 
@@ -815,7 +820,7 @@ function renderBookDetail(book) {
 
         <hr style="border:none;border-top:1px solid var(--outline);margin:16px 0" />
 
-        <div class="row-between">
+        <div class="row-between" style="flex-wrap:wrap;gap:12px">
           <div>
             <div class="muted" style="font-size:0.76rem">Beoordeling</div>
             <div style="font-size:1.35rem;cursor:pointer;color:var(--tertiary)">
@@ -825,10 +830,16 @@ function renderBookDetail(book) {
             </div>
           </div>
 
-          <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:600;cursor:pointer">
-            <input type="checkbox" ${book.isConfidential ? 'checked' : ''} onchange="toggleBookConfidential('${book.id}', this.checked)" />
-            Embargo / NDA
-          </label>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            ${book.workflowStatus === 'READING' && book.isPrimaryRead
+              ? `<button class="btn btn-tonal btn-sm" onclick="unsetPrimaryBook('${book.id}')">✨ Actief primair (zet op secundair)</button>`
+              : `<button class="btn btn-primary btn-sm" onclick="promoteToPrimary('${book.id}')">⭐ Maak primair focusboek</button>`
+            }
+            <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:600;cursor:pointer">
+              <input type="checkbox" ${book.isConfidential ? 'checked' : ''} onchange="toggleBookConfidential('${book.id}', this.checked)" />
+              Embargo / NDA
+            </label>
+          </div>
         </div>
       </div>
 
@@ -916,20 +927,31 @@ function renderLibrary() {
     ` : ''}
 
     <div class="stack">
-      ${books.map((b) => `
+      ${books.map((b) => {
+        const isPrimary = b.workflowStatus === 'READING' && b.isPrimaryRead;
+        const canStartPrimary = !isPrimary && ['RECEIVED_TBR', 'READING', 'EXPECTED'].includes(b.workflowStatus);
+        return `
         <div class="card" style="padding:14px 16px;display:flex;gap:14px;align-items:center;cursor:pointer" onclick="openBookDetail('${b.id}')">
           ${renderBookCover(b, 62, 94)}
           <div style="flex:1">
-            <span class="pill pill-neutral" style="margin-bottom:4px">${WORKFLOW_LABELS[b.workflowStatus]}</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+              <span class="pill ${isPrimary ? 'pill-primary' : 'pill-neutral'}">${isPrimary ? '✨ Primair focusboek' : WORKFLOW_LABELS[b.workflowStatus]}</span>
+            </div>
             <h3 class="serif" style="font-size:1.08rem">${escapeHtml(b.title)}</h3>
             <div class="muted" style="font-size:0.82rem">${escapeHtml([b.authors.join(', '), b.publisher].filter(Boolean).join(' • '))}</div>
             ${b.msTodoTaskId && b.workflowStatus === 'WISHLIST' ? `<div style="font-size:0.74rem;color:var(--primary);font-weight:600;margin-top:3px">✓ Gekoppeld aan Microsoft To Do (${b.msTodoTaskId})</div>` : ''}
           </div>
-          ${b.workflowStatus === 'WISHLIST' ? `
-            <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); changeBookStatus('${b.id}', 'RECEIVED_TBR')">✓ Ontvangen</button>
-          ` : ''}
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+            ${b.workflowStatus === 'WISHLIST' ? `
+              <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); changeBookStatus('${b.id}', 'RECEIVED_TBR')">✓ Ontvangen</button>
+            ` : ''}
+            ${canStartPrimary ? `
+              <button class="btn btn-tonal btn-sm" onclick="event.stopPropagation(); promoteToPrimary('${b.id}')" title="Zet op Dashboard als primair focusboek">⭐ Start primair</button>
+            ` : ''}
+          </div>
         </div>
-      `).join('')}
+      `;
+      }).join('')}
     </div>
 
     <button class="fab" onclick="openManualAddSheet()">＋ Handmatig / Manuscript</button>
@@ -1260,10 +1282,69 @@ window.commitBookProgress = (bookId, val) => {
 };
 
 window.promoteToPrimary = (bookId) => {
+  let bookTitle = '';
   setState((s) => {
-    s.books.forEach((b) => { b.isPrimaryRead = (b.id === bookId); });
+    s.books.forEach((b) => {
+      if (b.id === bookId) {
+        b.workflowStatus = 'READING';
+        b.isPrimaryRead = true;
+        bookTitle = b.title;
+      } else {
+        b.isPrimaryRead = false;
+      }
+    });
   });
-  showToast('Ingesteld als primair focusboek');
+  closeSheet();
+  showToast(`"${bookTitle}" ingesteld als primair focusboek`);
+};
+
+window.unsetPrimaryBook = (bookId) => {
+  setState((s) => {
+    const b = s.books.find((x) => x.id === bookId);
+    if (b) b.isPrimaryRead = false;
+  });
+  showToast('Verplaatst naar secundaire leesboeken');
+};
+
+window.openPrimaryBookPickerSheet = () => {
+  const candidates = state.books.filter((b) =>
+    !(b.workflowStatus === 'READING' && b.isPrimaryRead) &&
+    ['RECEIVED_TBR', 'READING', 'EXPECTED'].includes(b.workflowStatus)
+  );
+
+  if (candidates.length === 0) {
+    openSheet(`
+      <h3 class="serif" style="font-size:1.3rem;margin-bottom:8px">Kies primair focusboek uit Bibliotheek</h3>
+      <p class="muted" style="margin-bottom:16px">Er staan momenteel nog geen boeken op je TBR-plank. Voeg eerst een boek toe of verplaats een boek vanaf je Wishlist naar 'Ontvangen'.</p>
+      <div class="btn-row">
+        <button class="btn btn-tonal" style="flex:1" onclick="closeSheet(); switchTab('library')">Open Bibliotheek</button>
+        <button class="btn btn-primary" style="flex:1" onclick="openAddMethodSheet()">＋ Nieuw boek toevoegen</button>
+      </div>
+    `);
+    return;
+  }
+
+  openSheet(`
+    <h3 class="serif" style="font-size:1.3rem;margin-bottom:6px">Kies je primaire focusboek</h3>
+    <p class="muted" style="margin-bottom:14px">Selecteer een boek uit je Bibliotheek (Ontvangen / TBR of secundair aan het lezen) om op het Dashboard uit te lichten:</p>
+    <div class="stack" style="gap:10px">
+      ${candidates.map((b) => `
+        <div class="card" style="padding:12px 14px;display:flex;gap:12px;align-items:center;cursor:pointer" onclick="promoteToPrimary('${b.id}')">
+          ${renderBookCover(b, 50, 76)}
+          <div style="flex:1">
+            <span class="pill pill-neutral" style="margin-bottom:3px;font-size:0.68rem">${WORKFLOW_LABELS[b.workflowStatus]}</span>
+            <div style="font-weight:700">${escapeHtml(b.title)}</div>
+            <div class="muted" style="font-size:0.8rem">${escapeHtml([b.authors.join(', '), b.publisher].filter(Boolean).join(' • '))}</div>
+          </div>
+          <span style="font-weight:700;color:var(--primary);font-size:0.84rem;flex-shrink:0">⭐ Kies</span>
+        </div>
+      `).join('')}
+    </div>
+    <div style="margin-top:14px;display:flex;justify-content:space-between">
+      <button class="btn btn-tonal btn-sm" onclick="closeSheet(); switchTab('library')">Volledige Bibliotheek →</button>
+      <button class="btn btn-outline btn-sm" onclick="closeSheet()">Sluiten</button>
+    </div>
+  `);
 };
 
 window.moveBookToQueue = (bookId) => {

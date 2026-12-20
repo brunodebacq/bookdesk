@@ -36,7 +36,16 @@ data class BookDeskAppState(
 
     val primaryBook: Book?
         get() = books.firstOrNull { it.workflowStatus == WorkflowStatus.READING && it.isPrimaryRead }
-            ?: books.firstOrNull { it.workflowStatus == WorkflowStatus.READING }
+
+    val primaryCandidatesFromLibrary: List<Book>
+        get() = books.filter {
+            !(it.workflowStatus == WorkflowStatus.READING && it.isPrimaryRead) &&
+                it.workflowStatus in setOf(
+                    WorkflowStatus.RECEIVED_TBR,
+                    WorkflowStatus.READING,
+                    WorkflowStatus.EXPECTED
+                )
+        }
 
     val secondaryReadingBooks: List<Book>
         get() {

@@ -148,6 +148,7 @@ fun BookDeskAppShell(
                     state = DashboardUiState(
                         primaryBook = appState.primaryBook,
                         secondaryReadingBooks = appState.secondaryReadingBooks,
+                        libraryPrimaryCandidates = appState.primaryCandidatesFromLibrary,
                         reviewQueueCount = appState.reviewQueueBooks.size,
                         betaFeedbackQueueCount = appState.betaFeedbackBooks.size,
                         latestInstagramSnapshot = appState.instagramSnapshots.lastOrNull(),
@@ -158,6 +159,7 @@ fun BookDeskAppShell(
                     onSaveQuickNote = viewModel::saveQuickNote,
                     onMoveToQueue = viewModel::moveToReviewOrFeedbackQueue,
                     onPromoteSecondaryToPrimary = viewModel::promoteToPrimary,
+                    onOpenLibrary = { navigateToTab(TopLevelTab.LIBRARY) },
                     onOpenReviewQueue = { navigateToTab(TopLevelTab.QUEUE) },
                     onOpenInstagramStats = { navigateToTab(TopLevelTab.STATS) },
                     onAddViaIsbnScanner = { showIsbnScanner = true },
@@ -185,6 +187,7 @@ fun BookDeskAppShell(
                     onMoveWishlistToReceived = { book ->
                         viewModel.changeBookStatus(book, WorkflowStatus.RECEIVED_TBR)
                     },
+                    onPromoteToPrimary = viewModel::promoteToPrimary,
                     onSyncMicrosoftTodo = viewModel::syncMicrosoftTodo
                 )
             }
@@ -249,6 +252,7 @@ fun BookDeskAppShell(
                         ),
                         onNavigateBack = { navController.popBackStack() },
                         onUpdateBook = viewModel::updateBook,
+                        onPromoteToPrimary = { viewModel.promoteToPrimary(targetBook) },
                         onUpdateProgress = { newPage ->
                             viewModel.updateReadingProgress(targetBook, newPage)
                         },

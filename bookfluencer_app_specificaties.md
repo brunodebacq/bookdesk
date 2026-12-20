@@ -1,10 +1,10 @@
-# Product Requirements Document (PRD): Bookfluencer Companion App
+# Product Requirements Document (PRD): BookDesk (Bookfluencer Companion App)
 
-**Platform:** Android (Native / Kotlin / Jetpack Compose aanbevolen)
+**Platform:** Android (Native / Kotlin / Jetpack Compose aanbevolen) & PWA
 
 **Doelgroep:** Bookfluencers, boekbloggers, BookTokkers, Bookstagrammers en Proeflezers (Beta Readers)
 
-**Versie:** 1.3.0
+**Versie:** 1.4.0
 
 **Taal:** Nederlands
 
@@ -40,7 +40,9 @@ De app begeleidt het boek door een strakke status-pipeline:
 8. **`Gepubliceerd`** *(Recensie is online geplaatst)*
 9. **`Afgerond (Intern)`** *(Feedback aan auteur is geleverd; er wordt geen openbare recensie geplaatst)*
 
-* **Focus op 1 Primair Boek:** Op het startscherm (Dashboard) staat één boek als *Primair Huidig Boek* uitgelicht met een grote cover (of standaard manuscript-badge), voortgangsbalk (pagina's/percentage) en snelle acties.
+* **Focus op 1 Primair Boek & Selectie vanuit Bibliotheek:** Op het startscherm (Dashboard) staat één boek als *Primair Huidig Boek* uitgelicht met een grote cover (of standaard manuscript-badge), voortgangsbalk (pagina's/percentage) en snelle acties.
+  * **Lege staat op het Dashboard:** Wanneer er geen primair focusboek actief is (bijv. nadat het vorige boek naar de recensiewachtrij is verplaatst), toont het Dashboard een lege focuskaart met twee directe acties: **"Kies uit Bibliotheek (TBR)"** (opent een keuzelijst/Bottom Sheet met aanwezige boeken op de TBR-plank of navigeert naar de Bibliotheek) en **"Nieuw boek toevoegen / scannen"**.
+  * **Starten vanuit de Bibliotheek & Boekdetails:** Vanuit de *Bibliotheek* (bijv. boeken met status `Ontvangen / TBR` of `Aan het lezen`) én op de *Boekdetailpagina* kan de gebruiker elk gewenst boek met één tik instellen via de actie **"Start als primair focusboek"** (zet automatisch `workflow_status = READING` en `is_primary_read = true`, en zet een eventueel vorig primair boek op secundair).
 * **Meerdere Boeken Tegelijk (Buddy Reads / Tussendoortjes / Manuscripten):** De gebruiker kan meerdere boeken tegelijk op `Aan het lezen` hebben staan. Deze worden als secundaire kaarten onder het primaire boek getoond. Met één tik kan een secundair boek worden gepromoveerd tot primair boek.
 * **Proeflezen & Corrigeren (Beta Read / Auteur-opdracht):**
   * Bij boeken van het type `Proeflees-exemplaar` (manuscripten in aanmaak) kan de gebruiker tijdens het lezen **gestructureerde correctienotities** aanmaken, gecategoriseerd op *Spelling/Taalfout*, *Plot/Continuïteit*, *Personages*, *Tempo/Stijl* of *Algemene opmerking*, inclusief pagina- of hoofdstuknummer.
@@ -259,7 +261,9 @@ app_specification:
       rules:
         - "Only one Book may have is_primary_read = true while workflow_status = 'READING'."
         - "Multiple Books may have workflow_status = 'READING' simultaneously."
-        - "Setting a new Book as is_primary_read automatically sets the previous primary to false."
+        - "Setting a new Book as is_primary_read automatically sets workflow_status = 'READING', date_started = today (if null), and sets the previous primary Book's is_primary_read to false."
+        - "When no primary Book is active on the Dashboard, provide a direct picker to select an existing Book from the Library (RECEIVED_TBR / READING / EXPECTED) as primary focus book, in addition to adding/scanning a new Book."
+        - "Library items (in RECEIVED_TBR or secondary READING) and Book Detail view expose a one-tap action to set/promote that Book as the primary focus book."
 
     - id: "FEAT-03"
       name: "Review Queue Automation"
@@ -323,12 +327,13 @@ app_specification:
 
 1. **Home (Dashboard):**
    * Compacte **Instagram Widget** bovenaan: huidig aantal volgers met de groei van de afgelopen 30 dagen (bijv. `4.250 volgers (+128)`).
-   * Uitgelicht *Primair Boek* met leesvoortgangs-slider (en een snelle knop *"Notitie / Correctie"* indien het een proeflees-exemplaar betreft).
+   * Uitgelicht *Primair Boek* met leesvoortgangs-slider (en een snelle knop *"Notitie / Correctie"* indien het een proeflees-exemplaar betreft). Indien er geen primair boek geselecteerd is, toont deze kaart een knop **"Kies uit Bibliotheek"** (snelle TBR-picker Bottom Sheet) naast **"Nieuw boek toevoegen"**.
    * Horizontale carrousel met overige boeken die op `Aan het lezen` staan (inclusief badge voor vertrouwelijke manuscripten).
    * Snelkoppeling (+ knop) met keuze: *Scan ISBN*, *Zoek in database*, *Manueel (of Manuscript)*.
 2. **Bibliotheek:**
    * Tabbladen voor: `Wishlist`, `Verwacht`, `TBR (Ontvangen)`, `Proeflezen`, `Archief (Gepubliceerd / Afgerond)`.
    * Zoek- en filterbalk (op auteur, uitgeverij, formaat, platform, type).
+   * Directe actieknop **"Maak primair"** / **"Start lezen"** op boeken in de bibliotheek (`TBR` / secundair `Aan het lezen`) om ze meteen als primair focusboek op het Dashboard te plaatsen.
 3. **Recensie & Feedback Wachtrij:**
    * Gesplitst overzicht of filter tussen **Openbare Recensies** (`Wachtrij Recensie` met aftellende deadline-badges, vinkjes per actief platform en knop om Instagram-post te koppelen) en **Proeflees-feedback** (`Feedback / Correctie` met auteur-deadline en exportknop voor correctienotities).
 4. **Statistieken:**

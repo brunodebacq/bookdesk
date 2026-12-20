@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bookdesk-pwa-v1';
+const CACHE_NAME = 'bookdesk-pwa-v2';
 const ASSETS = [
   './',
   './index.html',

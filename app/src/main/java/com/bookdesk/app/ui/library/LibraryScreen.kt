@@ -84,6 +84,7 @@ fun LibraryScreen(
     onAddBook: (Book) -> Unit,
     onOpenIsbnScanner: () -> Unit,
     onMoveWishlistToReceived: (Book) -> Unit,
+    onPromoteToPrimary: (Book) -> Unit = {},
     onSyncMicrosoftTodo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -230,11 +231,20 @@ fun LibraryScreen(
             }
 
             items(filteredBooks, key = { it.id }) { book ->
+                val isPrimary = book.workflowStatus == WorkflowStatus.READING && book.isPrimaryRead
+                val canStartPrimary = !isPrimary && book.workflowStatus in setOf(
+                    WorkflowStatus.RECEIVED_TBR,
+                    WorkflowStatus.READING,
+                    WorkflowStatus.EXPECTED
+                )
                 LibraryBookRowCard(
                     book = book,
                     onClick = { onOpenBookDetail(book.id) },
                     onMarkWishlistReceived = if (book.workflowStatus == WorkflowStatus.WISHLIST) {
                         { onMoveWishlistToReceived(book) }
+                    } else null,
+                    onStartPrimary = if (canStartPrimary) {
+                        { onPromoteToPrimary(book) }
                     } else null
                 )
             }
@@ -475,7 +485,8 @@ fun LibraryScreen(
 private fun LibraryBookRowCard(
     book: Book,
     onClick: () -> Unit,
-    onMarkWishlistReceived: (() -> Unit)? = null
+    onMarkWishlistReceived: (() -> Unit)? = null,
+    onStartPrimary: (() -> Unit)? = null
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -517,11 +528,21 @@ private fun LibraryBookRowCard(
                     )
                 }
             }
-            if (onMarkWishlistReceived != null) {
-                OutlinedButton(onClick = onMarkWishlistReceived) {
-                    Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Ontvangen")
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (onMarkWishlistReceived != null) {
+                    OutlinedButton(onClick = onMarkWishlistReceived) {
+                        Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Ontvangen")
+                    }
+                }
+                if (onStartPrimary != null) {
+                    OutlinedButton(onClick = onStartPrimary) {
+                        Text("Start primair", style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }

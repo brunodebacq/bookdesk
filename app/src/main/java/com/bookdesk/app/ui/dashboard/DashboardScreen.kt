@@ -77,6 +77,7 @@ import kotlin.math.roundToInt
 data class DashboardUiState(
     val primaryBook: Book?,
     val secondaryReadingBooks: List<Book>,
+    val libraryPrimaryCandidates: List<Book> = emptyList(),
     val reviewQueueCount: Int,
     val betaFeedbackQueueCount: Int,
     val latestInstagramSnapshot: InstagramMetricSnapshot?,
@@ -92,6 +93,7 @@ fun DashboardScreen(
     onSaveQuickNote: (Book, String) -> Unit,
     onMoveToQueue: (Book) -> Unit,
     onPromoteSecondaryToPrimary: (Book) -> Unit,
+    onOpenLibrary: () -> Unit = {},
     onOpenReviewQueue: () -> Unit,
     onOpenInstagramStats: () -> Unit,
     onAddViaIsbnScanner: () -> Unit,
@@ -100,6 +102,7 @@ fun DashboardScreen(
     modifier: Modifier = Modifier
 ) {
     var showAddBookSheet by remember { mutableStateOf(false) }
+    var showLibraryPickerSheet by remember { mutableStateOf(false) }
     var noteEditorBook by remember { mutableStateOf<Book?>(null) }
 
     Scaffold(
@@ -199,7 +202,10 @@ fun DashboardScreen(
                         onMoveToQueueClick = { onMoveToQueue(state.primaryBook) }
                     )
                 } else {
-                    EmptyPrimaryBookCard(onAddBook = { showAddBookSheet = true })
+                    EmptyPrimaryBookCard(
+                        onPickFromLibrary = { showLibraryPickerSheet = true },
+                        onAddBook = { showAddBookSheet = true }
+                    )
                 }
             }
 
@@ -290,6 +296,109 @@ fun DashboardScreen(
                         onAddManually()
                     }
                 )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // Bottom Sheet: Kies een aanwezig boek uit je Bibliotheek (TBR / Secundair lezen) als Primair Focusboek
+    if (showLibraryPickerSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showLibraryPickerSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Kies je primaire focusboek",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                if (state.libraryPrimaryCandidates.isEmpty()) {
+                    Text(
+                        text = "Er staan momenteel geen boeken klaar op je TBR-plank. Open de Bibliotheek of voeg een nieuw boek toe.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                showLibraryPickerSheet = false
+                                onOpenLibrary()
+                            }
+                        ) {
+                            Text("Open Bibliotheek")
+                        }
+                        Button(
+                            onClick = {
+                                showLibraryPickerSheet = false
+                                showAddBookSheet = true
+                            }
+                        ) {
+                            Text("Nieuw boek toevoegen")
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Selecteer een boek van je plank om direct als primair focusboek te starten:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    state.libraryPrimaryCandidates.take(6).forEach { candidate ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    onPromoteSecondaryToPrimary(candidate)
+                                    showLibraryPickerSheet = false
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BookCoverArtwork(book = candidate, width = 46.dp, height = 68.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = candidate.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${candidate.authorsDisplay} • ${candidate.workflowStatus.labelNl}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "Kies",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showLibraryPickerSheet = false
+                            onOpenLibrary()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open volledige Bibliotheek")
+                    }
+                }
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
@@ -667,7 +776,10 @@ private fun OverviewStatWidget(
 }
 
 @Composable
-private fun EmptyPrimaryBookCard(onAddBook: () -> Unit) {
+private fun EmptyPrimaryBookCard(
+    onPickFromLibrary: () -> Unit,
+    onAddBook: () -> Unit
+) {
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -678,19 +790,26 @@ private fun EmptyPrimaryBookCard(onAddBook: () -> Unit) {
                 .fillMaxWidth()
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Geen primair boek geselecteerd",
+                text = "Geen primair focusboek geselecteerd",
                 style = MaterialTheme.typography.titleLarge
             )
             Text(
-                text = "Kies een boek uit je TBR-stapel of scan een nieuw recensie-exemplaar.",
+                text = "Selecteer een aanwezig boek uit je Bibliotheek (TBR / Aan het lezen) of voeg een nieuw boek toe.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(onClick = onAddBook) {
-                Text("Boek kiezen of scannen")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(onClick = onPickFromLibrary) {
+                    Text("Kies uit Bibliotheek")
+                }
+                FilledTonalButton(onClick = onAddBook) {
+                    Text("Nieuw boek")
+                }
             }
         }
     }

@@ -99,6 +99,7 @@ fun BookDetailScreen(
     state: BookDetailUiState,
     onNavigateBack: () -> Unit,
     onUpdateBook: (Book) -> Unit,
+    onPromoteToPrimary: () -> Unit = {},
     onUpdateProgress: (Int) -> Unit,
     onChangeWorkflowStatus: (WorkflowStatus) -> Unit,
     onTogglePlatform: (Platform, ReviewPlatformStatus?) -> Unit,
@@ -268,6 +269,22 @@ fun BookDetailScreen(
                                         onUpdateBook(book.copy(isConfidential = confidential))
                                     }
                                 )
+                            }
+                        }
+
+                        if (book.workflowStatus == WorkflowStatus.READING && book.isPrimaryRead) {
+                            FilledTonalButton(
+                                onClick = { onUpdateBook(book.copy(isPrimaryRead = false)) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Actief primair focusboek (tik om op secundair te zetten)")
+                            }
+                        } else {
+                            FilledTonalButton(
+                                onClick = onPromoteToPrimary,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Start als primair focusboek op Dashboard")
                             }
                         }
                     }
