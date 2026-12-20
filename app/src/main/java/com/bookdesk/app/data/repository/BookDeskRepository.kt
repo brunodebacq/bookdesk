@@ -1,5 +1,8 @@
 package com.bookdesk.app.data.repository
 
+import android.content.Context
+import com.bookdesk.app.data.backup.BookDeskBackupPayload
+import com.bookdesk.app.data.backup.BookDeskBackupSerializer
 import com.bookdesk.app.data.local.dao.BetaFeedbackDao
 import com.bookdesk.app.data.local.dao.BookDao
 import com.bookdesk.app.data.local.dao.InstagramDao
@@ -22,6 +25,7 @@ import com.bookdesk.app.domain.model.PlatformCategory
 import com.bookdesk.app.domain.model.ReviewPlatformStatus
 import com.bookdesk.app.domain.model.WorkflowStatus
 import com.bookdesk.app.ui.preview.PreviewSeedData
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -33,12 +37,16 @@ import javax.inject.Singleton
 
 @Singleton
 class BookDeskRepository @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val bookDao: BookDao,
     private val platformDao: PlatformDao,
     private val betaFeedbackDao: BetaFeedbackDao,
     private val instagramDao: InstagramDao,
     private val googleBooksApi: GoogleBooksApi
 ) {
+    private val prefs by lazy {
+        appContext.getSharedPreferences("bookdesk_prefs", Context.MODE_PRIVATE)
+    }
     fun observeBooks(): Flow<List<Book>> =
         bookDao.observeAllBooks().map { list -> list.map { it.toDomain() } }
 
@@ -61,13 +69,85 @@ class BookDeskRepository @Inject constructor(
         instagramDao.observeSnapshots().map { list -> list.map { it.toDomain() } }
 
     suspend fun ensureSeeded() {
-        if (bookDao.countBooks() == 0) {
+        val intentionallyCleared = prefs.getBoolean(KEY_SAMPLE_DATA_CLEARED, false)
+        if (platformDao.countPlatforms() == 0) {
             platformDao.insertPlatforms(PreviewSeedData.platforms.map(PlatformEntity::fromDomain))
+        }
+        if (!intentionallyCleared && bookDao.countBooks() == 0) {
             bookDao.insertBooksIfEmpty(PreviewSeedData.allBooks.map(BookEntity::fromDomain))
             betaFeedbackDao.insertAll(PreviewSeedData.betaFeedbackSamples.map(BetaReadFeedbackEntity::fromDomain))
             platformDao.upsertReviewStatuses(PreviewSeedData.reviewPlatformStatuses.map(ReviewPlatformStatusEntity::fromDomain))
             instagramDao.upsertSnapshots(PreviewSeedData.instagramSnapshots.map(InstagramMetricSnapshotEntity::fromDomain))
         }
+    }
+
+    /**
+     * Wist alle (voorbeeld)boeken, recensiestatussen en proefleesnotities zodat de gebruiker
+     * met een volledig schone boekenplank start, zonder dat de voorbeelddata bij herstart terugkomt.
+     * Standaard publicatieplatformen blijven behouden.
+     */
+    suspend fun clearAllBooksAndSampleData() {
+        prefs.edit().putBoolean(KEY_SAMPLE_DATA_CLEARED, true).apply()
+        platformDao.deleteAllReviewStatuses()
+        betaFeedbackDao.deleteAllFeedback()
+        bookDao.deleteAllBooks()
+    }
+
+    suspend fun restoreSampleData() {
+        prefs.edit().putBoolean(KEY_SAMPLE_DATA_CLEARED, false).apply()
+        platformDao.deleteAllReviewStatuses()
+        betaFeedbackDao.deleteAllFeedback()
+        bookDao.deleteAllBooks()
+        platformDao.insertPlatforms(PreviewSeedData.platforms.map(PlatformEntity::fromDomain))
+        bookDao.insertBooksIfEmpty(PreviewSeedData.allBooks.map(BookEntity::fromDomain))
+        betaFeedbackDao.insertAll(PreviewSeedData.betaFeedbackSamples.map(BetaReadFeedbackEntity::fromDomain))
+        platformDao.upsertReviewStatuses(PreviewSeedData.reviewPlatformStatuses.map(ReviewPlatformStatusEntity::fromDomain))
+        instagramDao.upsertSnapshots(PreviewSeedData.instagramSnapshots.map(InstagramMetricSnapshotEntity::fromDomain))
+    }
+
+    suspend fun exportFullBackupJson(): String {
+        val payload = BookDeskBackupPayload(
+            books = bookDao.observeAllBooks().first().map { it.toDomain() },
+            platforms = platformDao.observeAllPlatforms().first().map { it.toDomain() },
+            reviewStatuses = platformDao.observeAllReviewStatuses().first().map { it.toDomain() },
+            betaFeedback = betaFeedbackDao.observeAllFeedback().first().map { it.toDomain() },
+            instagramSnapshots = instagramDao.observeSnapshots().first().map { it.toDomain() }
+        )
+        return BookDeskBackupSerializer.toJsonString(payload)
+    }
+
+    suspend fun exportBooksCsv(): String {
+        val books = bookDao.observeAllBooks().first().map { it.toDomain() }
+        return BookDeskBackupSerializer.toBooksCsv(books)
+    }
+
+    suspend fun importFullBackupJson(json: String): Int {
+        val payload = BookDeskBackupSerializer.fromJsonString(json)
+        prefs.edit().putBoolean(KEY_SAMPLE_DATA_CLEARED, true).apply()
+        platformDao.deleteAllReviewStatuses()
+        betaFeedbackDao.deleteAllFeedback()
+        bookDao.deleteAllBooks()
+
+        if (payload.platforms.isNotEmpty()) {
+            payload.platforms.forEach { platformDao.upsertPlatform(PlatformEntity.fromDomain(it)) }
+        }
+        payload.books.forEach { bookDao.upsertBook(BookEntity.fromDomain(it)) }
+
+        val validBookIds = payload.books.map { it.id }.toSet()
+        val validPlatformIds = platformDao.observeAllPlatforms().first().map { it.id }.toSet()
+
+        val safeStatuses = payload.reviewStatuses.filter {
+            it.bookId in validBookIds && it.platformId in validPlatformIds
+        }
+        if (safeStatuses.isNotEmpty()) {
+            platformDao.upsertReviewStatuses(safeStatuses.map(ReviewPlatformStatusEntity::fromDomain))
+        }
+
+        val safeFeedback = payload.betaFeedback.filter { it.bookId in validBookIds }
+        if (safeFeedback.isNotEmpty()) {
+            betaFeedbackDao.insertAll(safeFeedback.map(BetaReadFeedbackEntity::fromDomain))
+        }
+        return payload.books.size
     }
 
     suspend fun upsertBook(book: Book) {
@@ -295,5 +375,9 @@ class BookDeskRepository @Inject constructor(
         )
         instagramDao.upsertSnapshots(listOf(InstagramMetricSnapshotEntity.fromDomain(snapshot)))
         return "Instagram bijgewerkt: $updatedFollowers volgers"
+    }
+
+    companion object {
+        private const val KEY_SAMPLE_DATA_CLEARED = "sample_data_intentionally_cleared"
     }
 }

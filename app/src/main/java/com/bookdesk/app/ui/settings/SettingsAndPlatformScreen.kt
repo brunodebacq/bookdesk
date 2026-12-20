@@ -1,6 +1,8 @@
 package com.bookdesk.app.ui.settings
 
 import android.content.res.Configuration
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,12 +24,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,17 +53,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bookdesk.app.domain.model.Platform
 import com.bookdesk.app.domain.model.PlatformCategory
 import com.bookdesk.app.ui.preview.PreviewSeedData
 import com.bookdesk.app.ui.theme.BookDeskTheme
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsAndPlatformScreen(
     platforms: List<Platform>,
+    bookCount: Int = PreviewSeedData.allBooks.size,
     useDynamicColor: Boolean,
     onToggleDynamicColor: (Boolean) -> Unit,
     onSavePlatform: (Platform?, String, PlatformCategory, String?) -> Unit,
@@ -63,10 +74,71 @@ fun SettingsAndPlatformScreen(
     onRestorePlatform: (Platform) -> Unit,
     onSyncMicrosoftTodo: () -> Unit,
     onSyncInstagram: () -> Unit,
+    onRequestExportJson: ((String) -> Unit) -> Unit = {},
+    onRequestExportCsv: ((String) -> Unit) -> Unit = {},
+    onImportJson: (String) -> Unit = {},
+    onClearSampleData: () -> Unit = {},
+    onRestoreSampleData: () -> Unit = {},
+    onNotify: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var editingPlatform by remember { mutableStateOf<Platform?>(null) }
     var showEditorSheet by remember { mutableStateOf(false) }
+    var showClearConfirmSheet by remember { mutableStateOf(false) }
+
+    var pendingJsonToWrite by remember { mutableStateOf<String?>(null) }
+    var pendingCsvToWrite by remember { mutableStateOf<String?>(null) }
+
+    val createJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val content = pendingJsonToWrite
+        pendingJsonToWrite = null
+        if (uri != null && content != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                onNotify("JSON-back-up succesvol opgeslagen")
+            }.onFailure {
+                onNotify("Kon JSON-back-up niet opslaan")
+            }
+        }
+    }
+
+    val createCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val content = pendingCsvToWrite
+        pendingCsvToWrite = null
+        if (uri != null && content != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                onNotify("CSV-boekenplank succesvol opgeslagen")
+            }.onFailure {
+                onNotify("Kon CSV-bestand niet opslaan")
+            }
+        }
+    }
+
+    val openJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                    it.readText()
+                }
+            }.getOrNull()?.let { jsonText ->
+                onImportJson(jsonText)
+            } ?: onNotify("Kon geselecteerd bestand niet openen")
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -143,7 +215,7 @@ fun SettingsAndPlatformScreen(
             )
         }
 
-        // 2. Externe Koppelingen (Instagram Graph API & Microsoft To Do Graph API)
+        // 2. Externe Koppelingen & Weergave
         item {
             Card(
                 shape = RoundedCornerShape(22.dp),
@@ -220,6 +292,211 @@ fun SettingsAndPlatformScreen(
                         Switch(checked = useDynamicColor, onCheckedChange = onToggleDynamicColor)
                     }
                 }
+            }
+        }
+
+        // 3. Back-up, Export & Voorbeelddata Wissen
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "Back-up, Export & Voorbeelddata",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = "Exporteer al je boeken, recensiestatussen en proefleesnotities (uitwisselbaar tussen je telefoon en Chromebook), of wis de voorbeelddata om met een lege boekenplank te starten.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Volledige Back-up Exporteren (JSON)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Sla op je toestel of Google Drive op ($bookCount boeken)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                onRequestExportJson { json ->
+                                    pendingJsonToWrite = json
+                                    createJsonLauncher.launch("bookdesk-backup-${LocalDate.now()}.json")
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("JSON")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Boekenplank Exporteren (CSV)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Openbaar in Excel of Google Spreadsheets",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onRequestExportCsv { csv ->
+                                    pendingCsvToWrite = csv
+                                    createCsvLauncher.launch("bookdesk-boekenplank-${LocalDate.now()}.csv")
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("CSV")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Back-up Importeren (JSON)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Herstel een eerder geëxporteerd BookDesk JSON-bestand",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            }
+                        ) {
+                            Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Import")
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Voorbeelddata / Boekenplank wissen",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                text = "Start met een volledig schone boekenplank (platformen blijven bewaard)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { showClearConfirmSheet = true },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Wis data")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Voorbeelddata terugzetten", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Laad de originele demo-boeken en statistieken opnieuw",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(onClick = onRestoreSampleData) {
+                            Icon(Icons.Outlined.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Demo")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Bottom Sheet voor Bevestiging Voorbeelddata / Boekenplank Wissen
+    if (showClearConfirmSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showClearConfirmSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = "Voorbeelddata & boekenplank wissen?",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    text = "Hiermee verwijder je alle huidige boeken ($bookCount), recensiestatussen en proefleesnotities zodat je met een volledig lege boekenplank kunt starten. Je ingestelde publicatieplatformen blijven gewoon bewaard.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { showClearConfirmSheet = false },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Annuleren")
+                    }
+                    Button(
+                        onClick = {
+                            onClearSampleData()
+                            showClearConfirmSheet = false
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondary,
+                            contentColor = MaterialTheme.colorScheme.onSecondary
+                        ),
+                        modifier = Modifier.weight(1.2f)
+                    ) {
+                        Text("Ja, wis alle boeken")
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

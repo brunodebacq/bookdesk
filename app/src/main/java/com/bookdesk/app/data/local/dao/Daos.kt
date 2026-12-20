@@ -40,6 +40,9 @@ interface BookDao {
 
     @Query("SELECT COUNT(*) FROM books")
     suspend fun countBooks(): Int
+
+    @Query("DELETE FROM books")
+    suspend fun deleteAllBooks()
 }
 
 @Dao
@@ -67,6 +70,12 @@ interface PlatformDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReviewStatus(status: ReviewPlatformStatusEntity)
+
+    @Query("DELETE FROM review_platform_statuses")
+    suspend fun deleteAllReviewStatuses()
+
+    @Query("SELECT COUNT(*) FROM platforms")
+    suspend fun countPlatforms(): Int
 }
 
 @Dao
@@ -85,6 +94,9 @@ interface BetaFeedbackDao {
 
     @Query("DELETE FROM beta_read_feedback WHERE id = :feedbackId")
     suspend fun deleteFeedback(feedbackId: String)
+
+    @Query("DELETE FROM beta_read_feedback")
+    suspend fun deleteAllFeedback()
 }
 
 @Dao

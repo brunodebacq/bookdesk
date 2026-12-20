@@ -249,4 +249,48 @@ class BookDeskViewModel @Inject constructor(
             _snackbarMessage.value = repository.refreshInstagramSnapshot()
         }
     }
+
+    fun clearSampleAndAllBooks() {
+        viewModelScope.launch {
+            repository.clearAllBooksAndSampleData()
+            _snackbarMessage.value = "Voorbeelddata gewist — je boekenplank is nu leeg!"
+        }
+    }
+
+    fun restoreSampleData() {
+        viewModelScope.launch {
+            repository.restoreSampleData()
+            _snackbarMessage.value = "Voorbeelddata opnieuw geladen"
+        }
+    }
+
+    fun exportBackupJson(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val json = repository.exportFullBackupJson()
+            onReady(json)
+        }
+    }
+
+    fun exportBooksCsv(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val csv = repository.exportBooksCsv()
+            onReady(csv)
+        }
+    }
+
+    fun importBackupJson(json: String) {
+        viewModelScope.launch {
+            runCatching {
+                repository.importFullBackupJson(json)
+            }.onSuccess { count ->
+                _snackbarMessage.value = "Back-up hersteld ($count boeken geïmporteerd)"
+            }.onFailure {
+                _snackbarMessage.value = "Ongeldig BookDesk JSON-back-upbestand"
+            }
+        }
+    }
+
+    fun showMessage(message: String) {
+        _snackbarMessage.value = message
+    }
 }

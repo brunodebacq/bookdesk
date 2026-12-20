@@ -1144,7 +1144,7 @@ function renderSettings() {
       </div>
 
       <div class="card">
-        <h3 class="serif" style="font-size:1.2rem;margin-bottom:12px">Externe API-Synchronisatie & Opslag</h3>
+        <h3 class="serif" style="font-size:1.2rem;margin-bottom:12px">Externe API-Synchronisatie</h3>
         <div class="row-between" style="margin-bottom:14px">
           <div>
             <strong>Microsoft To Do (Microsoft Graph API)</strong>
@@ -1152,17 +1152,62 @@ function renderSettings() {
           </div>
           <button class="btn btn-outline btn-sm" onclick="syncMicrosoftTodo()">🔄 Sync To Do</button>
         </div>
-        <div class="row-between" style="margin-bottom:14px">
+        <div class="row-between">
           <div>
             <strong>Instagram Creator (Instagram Graph API)</strong>
             <div class="muted" style="font-size:0.8rem">Dagelijkse snapshot van volgers & recensie-engagement</div>
           </div>
           <button class="btn btn-outline btn-sm" onclick="refreshInstagramSnapshot()">📸 Snapshot</button>
         </div>
+      </div>
+
+      <div class="card">
+        <h3 class="serif" style="font-size:1.2rem;margin-bottom:6px">Back-up, Export & Voorbeelddata</h3>
+        <p class="muted" style="font-size:0.82rem;margin-bottom:16px">
+          Exporteer al je boeken, recensiestatussen en proefleesnotities als back-up (JSON of CSV), zet een back-up terug, of wis de voorbeelddata om met een schone boekenplank te starten.
+        </p>
+
+        <div class="row-between" style="margin-bottom:14px">
+          <div>
+            <strong>Volledige Back-up Exporteren (JSON)</strong>
+            <div class="muted" style="font-size:0.8rem">Bevat ${state.books.length} boeken, ${state.platforms.length} platformen & ${state.betaFeedback.length} notities</div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="exportFullBackupJson()">⬇️ Export JSON</button>
+        </div>
+
+        <div class="row-between" style="margin-bottom:14px">
+          <div>
+            <strong>Boekenplank Exporteren (CSV)</strong>
+            <div class="muted" style="font-size:0.8rem">Handig voor Excel of Google Spreadsheets</div>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="exportBooksCsv()">📊 Export CSV</button>
+        </div>
+
+        <div class="row-between" style="margin-bottom:14px">
+          <div>
+            <strong>Back-up Importeren (JSON)</strong>
+            <div class="muted" style="font-size:0.8rem">Herstel een eerder geëxporteerd BookDesk JSON-bestand</div>
+          </div>
+          <label class="btn btn-outline btn-sm" style="cursor:pointer">
+            📂 Import JSON
+            <input type="file" accept="application/json,.json" style="display:none" onchange="importFullBackupJson(this)" />
+          </label>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--outline);margin:14px 0" />
+
+        <div class="row-between" style="margin-bottom:12px">
+          <div>
+            <strong style="color:var(--secondary)">Voorbeelddata / Boekenplank wissen</strong>
+            <div class="muted" style="font-size:0.8rem">Verwijdert alle boeken & notities zodat je met een lege boekenplank start (je platformen blijven bewaard)</div>
+          </div>
+          <button class="btn btn-sm" style="background:var(--secondary-container);color:var(--on-secondary-container)" onclick="openClearDataConfirmSheet()">🗑️ Wis data</button>
+        </div>
+
         <div class="row-between">
           <div>
-            <strong>Demo-data herstellen</strong>
-            <div class="muted" style="font-size:0.8rem">Zet alle voorbeeldboeken en statistieken terug naar beginstand</div>
+            <strong>Voorbeelddata terugzetten</strong>
+            <div class="muted" style="font-size:0.8rem">Laad de originele demo-boeken en statistieken opnieuw</div>
           </div>
           <button class="btn btn-tonal btn-sm" onclick="resetDemoData()">Herstel demo</button>
         </div>
@@ -1965,8 +2010,117 @@ window.refreshInstagramSnapshot = () => {
 window.resetDemoData = () => {
   localStorage.removeItem(STORAGE_KEY);
   state = structuredClone(INITIAL_SEED);
+  saveState();
   renderApp();
   showToast('Voorbeelddata hersteld');
+};
+
+window.exportFullBackupJson = () => {
+  const payload = {
+    app: 'BookDesk',
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    books: state.books,
+    platforms: state.platforms,
+    reviewStatuses: state.reviewStatuses,
+    betaFeedback: state.betaFeedback,
+    instagramSnapshots: state.instagramSnapshots
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const dateTag = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `bookdesk-backup-${dateTag}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('JSON-back-up gedownload');
+};
+
+window.exportBooksCsv = () => {
+  const headers = ['Titel', 'Auteurs', 'Uitgeverij', 'Genre', 'ISBN', 'Formaat', 'Status', 'Primair', 'HuidigePagina', 'TotaalPaginas', 'Beoordeling', 'Vertrouwelijk', 'Notities'];
+  const csvCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+  const rows = state.books.map((b) => [
+    b.title,
+    (b.authors || []).join('; '),
+    b.publisher || '',
+    b.genre || '',
+    b.isbn || '',
+    b.format || '',
+    WORKFLOW_LABELS[b.workflowStatus] || b.workflowStatus,
+    b.isPrimaryRead ? 'Ja' : 'Nee',
+    b.currentPage || 0,
+    b.pageCount || 0,
+    b.rating ?? '',
+    b.isConfidential ? 'Ja' : 'Nee',
+    b.notes || ''
+  ].map(csvCell).join(','));
+
+  const csvContent = '\uFEFF' + [headers.map(csvCell).join(','), ...rows].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const dateTag = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `bookdesk-boekenplank-${dateTag}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('CSV-boekenplank gedownload');
+};
+
+window.importFullBackupJson = (inputEl) => {
+  const file = inputEl?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || '{}'));
+      if (!Array.isArray(parsed.books)) {
+        showToast('Ongeldig BookDesk JSON-bestand');
+        return;
+      }
+      setState((s) => {
+        s.books = parsed.books;
+        if (Array.isArray(parsed.platforms) && parsed.platforms.length > 0) {
+          s.platforms = parsed.platforms;
+        }
+        s.reviewStatuses = Array.isArray(parsed.reviewStatuses) ? parsed.reviewStatuses : [];
+        s.betaFeedback = Array.isArray(parsed.betaFeedback) ? parsed.betaFeedback : [];
+        if (Array.isArray(parsed.instagramSnapshots) && parsed.instagramSnapshots.length > 0) {
+          s.instagramSnapshots = parsed.instagramSnapshots;
+        }
+        s.selectedBookId = null;
+      });
+      showToast(`Back-up hersteld (${parsed.books.length} boeken geïmporteerd)`);
+    } catch (_) {
+      showToast('Kon JSON-bestand niet lezen');
+    }
+  };
+  reader.readAsText(file);
+};
+
+window.openClearDataConfirmSheet = () => {
+  openSheet(`
+    <h3 class="serif" style="font-size:1.3rem;margin-bottom:8px">Voorbeelddata & boekenplank wissen?</h3>
+    <p class="muted" style="margin-bottom:16px">
+      Hiermee verwijder je alle huidige boeken (${state.books.length}), recensiestatussen en proefleesnotities zodat je met een <strong>volledig schone boekenplank</strong> kunt starten. Je ingestelde publicatieplatformen blijven gewoon bewaard.
+    </p>
+    <div class="btn-row">
+      <button class="btn btn-tonal" style="flex:1" onclick="closeSheet()">Annuleren</button>
+      <button class="btn" style="flex:1.2;background:var(--secondary);color:var(--on-secondary)" onclick="confirmClearAllBooks()">🗑️ Ja, wis alle boeken</button>
+    </div>
+  `);
+};
+
+window.confirmClearAllBooks = () => {
+  setState((s) => {
+    s.books = [];
+    s.reviewStatuses = [];
+    s.betaFeedback = [];
+    s.selectedBookId = null;
+  });
+  closeSheet();
+  showToast('Voorbeelddata gewist — je boekenplank is nu leeg!');
 };
 
 // Initial render

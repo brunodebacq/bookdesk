@@ -225,13 +225,20 @@ fun BookDeskAppShell(
             composable(TopLevelTab.SETTINGS.route) {
                 SettingsAndPlatformScreen(
                     platforms = appState.platforms,
+                    bookCount = appState.books.size,
                     useDynamicColor = useDynamicColor,
                     onToggleDynamicColor = viewModel::setDynamicColor,
                     onSavePlatform = viewModel::savePlatform,
                     onArchiveOrDeletePlatform = viewModel::archiveOrDeletePlatform,
                     onRestorePlatform = viewModel::restorePlatform,
                     onSyncMicrosoftTodo = viewModel::syncMicrosoftTodo,
-                    onSyncInstagram = viewModel::refreshInstagram
+                    onSyncInstagram = viewModel::refreshInstagram,
+                    onRequestExportJson = viewModel::exportBackupJson,
+                    onRequestExportCsv = viewModel::exportBooksCsv,
+                    onImportJson = viewModel::importBackupJson,
+                    onClearSampleData = viewModel::clearSampleAndAllBooks,
+                    onRestoreSampleData = viewModel::restoreSampleData,
+                    onNotify = viewModel::showMessage
                 )
             }
 

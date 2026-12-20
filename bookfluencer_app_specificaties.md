@@ -4,7 +4,7 @@
 
 **Doelgroep:** Bookfluencers, boekbloggers, BookTokkers, Bookstagrammers en Proeflezers (Beta Readers)
 
-**Versie:** 1.4.0
+**Versie:** 1.5.0
 
 **Taal:** Nederlands
 
@@ -321,6 +321,14 @@ app_specification:
         - "Allow linking a Book's Instagram ReviewPlatformStatus directly to an Instagram media item via external_media_id."
         - "Periodically refresh likes_count, comments_count, saves_count, and shares_count for linked posts."
         - "Trigger local milestone notification when followers_count crosses configured thresholds (e.g., 1000, 2500, 5000)."
+
+    - id: "FEAT-09"
+      name: "Data Backup, Export/Import & Clean Slate"
+      operations: ["export_json_backup", "import_json_backup", "export_books_csv", "clear_seed_data"]
+      rules:
+        - "Users can export the full local database (Books, Platforms, ReviewPlatformStatuses, BetaReadFeedback, InstagramMetricSnapshots) to a portable JSON backup file and re-import it across devices (including between PWA and Android)."
+        - "Users can export their book library to CSV for spreadsheets."
+        - "Users can wipe sample/demo data with confirmation to start with an empty bookshelf while preserving default publication platforms (and ensure demo seed does not re-populate automatically after an intentional wipe)."
 ```
 
 ## 4. Aanbevolen Schermstructuur (UI/UX Navigatie)
@@ -343,3 +351,4 @@ app_specification:
    * **Instagram Koppeling:** Inloggen via Meta, accountstatus bekijken, handmatige sync forceren en mijlpalen instellen.
    * **Publicatieplatformen Beheren:** Overzichtslijst met sleep-om-te-sorteren, knop om een nieuw platform toe te voegen, en opties om bestaande platformen te bewerken, archiveren of verwijderen.
    * **Koppeling met Microsoft To Do:** Inloggen, lijst kiezen, handmatige sync forceren.
+   * **Gegevensbeheer & Back-up:** Volledige JSON-back-up exporteren & importeren, CSV-export van de boekenplank, en een beveiligde knop **"Voorbeelddata / Boekenplank wissen"** om met een volledig schone boekenplank te starten (met behoud van de standaard publicatieplatformen).
